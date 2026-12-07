@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+logs/*.csv
+data/*/
+!data/demo/
+*.npy
+weights/*.pth
+.pytest_cache/

@@ -1,0 +1,63 @@
+# CrowdSafe AI configuration
+# Real deployment settings. For a quick demo use configs/demo.yaml.
+
+video:
+  source: "data/demo/demo_crowd.mp4"   # video file path, RTSP URL (rtsp://...), or 0 for webcam
+  process_fps: 2                       # frames analysed per second
+  input_width: 768                     # frames are resized to this width before the model
+  loop: true                           # restart a video file when it ends (useful for demos)
+  bilateral:                           # noise removal, as in the base paper
+    d: 7
+    sigma_color: 50
+    sigma_space: 50
+
+model:
+  device: "auto"                       # auto | cuda | cpu
+  density_weights: "weights/csrnet.pth"
+  classifier_weights: "weights/level_classifier.pth"
+  forecaster_weights: "weights/forecaster.pth"
+  gradcam_every: 10                    # compute a Grad-CAM explanation every N analysed frames (and on every alert)
+
+# Camera zones as polygons in normalised coordinates (0 to 1, x then y).
+# area_m2 is the real floor area the zone covers; measure it on site.
+zones:
+  - name: "Left Entrance"
+    polygon: [[0.0, 0.0], [0.5, 0.0], [0.5, 1.0], [0.0, 1.0]]
+    area_m2: 60
+  - name: "Right Gate"
+    polygon: [[0.5, 0.0], [1.0, 0.0], [1.0, 1.0], [0.5, 1.0]]
+    area_m2: 60
+
+# Crowd levels by density (persons per square metre).
+# Crowd-safety guidance usually treats sustained densities around 4 to 5 persons/m2 as dangerous.
+# Tune these with your guide and the venue.
+levels:
+  moderate: 2.0
+  high: 3.5
+  critical: 5.0
+
+forecast:
+  step_seconds: 30        # counts are averaged into buckets of this length
+  history_steps: 20       # LSTM looks back 20 x 30 s = 10 minutes
+  horizon_steps: 20       # and predicts 20 x 30 s = 10 minutes ahead
+
+alerts:
+  enabled: true
+  provider: "console"     # console | twilio | fast2sms
+  recipients: ["+910000000000"]
+  min_level: "high"       # alert when a zone (current or forecast) reaches this level
+  cooldown_seconds: 300   # do not repeat an alert for the same zone within this time
+  clear_after_steps: 3    # level must stay below min_level this many steps before the alert clears
+  twilio:
+    account_sid_env: "TWILIO_ACCOUNT_SID"
+    auth_token_env: "TWILIO_AUTH_TOKEN"
+    from_number_env: "TWILIO_FROM_NUMBER"
+  fast2sms:
+    api_key_env: "FAST2SMS_API_KEY"
+
+logging:
+  dir: "logs"
+
+server:
+  host: "0.0.0.0"
+  port: 8000

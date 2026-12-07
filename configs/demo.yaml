@@ -1,0 +1,25 @@
+# Demo settings: short time steps so the forecast and alerts show up within a 1 to 2 minute video.
+# Inherits everything else from default.yaml.
+base: default.yaml
+
+video:
+  source: "data/demo/demo_crowd.mp4"
+  process_fps: 4
+  input_width: 640
+
+forecast:
+  step_seconds: 1         # 1 s buckets instead of 30 s, so a short clip fills the history
+  history_steps: 20
+  horizon_steps: 10
+
+alerts:
+  provider: "console"
+  cooldown_seconds: 20
+  clear_after_steps: 8     # stay calm for 8 s before an alert clears
+
+model:
+  # demo-only models trained on generated crowds (see README). Real models live in weights/.
+  density_weights: "weights/synthetic/csrnet.pth"
+  classifier_weights: "weights/synthetic/level_classifier.pth"
+  forecaster_weights: "weights/synthetic/forecaster.pth"
+  gradcam_every: 8

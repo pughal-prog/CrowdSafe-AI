@@ -1,0 +1,14 @@
+# Install PyTorch first with the command for your GPU from https://pytorch.org/get-started/locally/
+# e.g. (NVIDIA, CUDA 12.x):  pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+torch>=2.2
+torchvision>=0.17
+numpy>=1.26
+scipy>=1.11
+opencv-python>=4.9
+pyyaml>=6.0
+fastapi>=0.110
+uvicorn[standard]>=0.29
+requests>=2.31
+tqdm>=4.66
+pytest>=8.0
+httpx>=0.27

@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CrowdSafe AI | Live Monitor</title>
+<script src="/vendor/chart.umd.min.js"></script>  <!-- bundled, so the dashboard works offline -->
+<style>
+  :root {
+    --bg: #0d1b22; --panel: #13262f; --panel2: #183340; --line: #23414e; --text: #e6f1f4; --muted: #8fb0bb;
+    --teal: #31859c; --teal2: #4fb3cc; --low: #4caf50; --moderate: #ffc107; --high: #f57c00; --critical: #dc2828;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Calibri, Arial, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 36px; height: 36px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #f5a623, #dc2828 45%, var(--teal) 75%); }
+  .brand h1 { font-size: 19px; margin: 0; letter-spacing: .3px; }
+  .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; align-items: center; }
+  .pill { font-size: 12px; padding: 5px 10px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); }
+  .pill b { color: var(--text); font-weight: 600; }
+  .pill.warn { border-color: var(--high); color: #ffcc99; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--low); margin-right: 6px; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  button { background: var(--teal); color: #fff; border: 0; border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer; }
+  button:hover { background: var(--teal2); }
+  main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 16px; padding: 16px 22px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .card h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tab { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+  .tab.on { background: var(--teal); color: #fff; }
+  .video { width: 100%; border-radius: 10px; background: #000; display: block; aspect-ratio: 16/9; object-fit: contain; }
+  .zones { display: grid; gap: 12px; }
+  .zone { border-radius: 12px; padding: 12px 14px; background: var(--panel2); border-left: 0; position: relative; overflow: hidden; }
+  .zone.alert { box-shadow: 0 0 0 2px var(--critical) inset; animation: flash 1s infinite; }
+  @keyframes flash { 50% { box-shadow: 0 0 0 2px transparent inset; } }
+  .zone .top { display: flex; justify-content: space-between; align-items: center; }
+  .zone .name { font-weight: 700; font-size: 15px; }
+  .badge { font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; color: #111; text-transform: uppercase; }
+  .stats { display: flex; gap: 18px; margin-top: 8px; }
+  .stat .v { font-size: 26px; font-weight: 700; }
+  .stat .l { font-size: 11px; color: var(--muted); }
+  .fc { margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .fc b { color: var(--text); }
+  .bar { height: 6px; background: #0b1519; border-radius: 4px; margin-top: 8px; overflow: hidden; }
+  .bar > div { height: 100%; border-radius: 4px; transition: width .4s; }
+  .row2 { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 16px; }
+  .probs .p { display: grid; grid-template-columns: 80px 1fr 46px; gap: 8px; align-items: center; font-size: 13px; margin: 6px 0; }
+  .probs .track { height: 10px; background: #0b1519; border-radius: 6px; overflow: hidden; }
+  .probs .fill { height: 100%; }
+  .muted { color: var(--muted); font-size: 12px; }
+  #gradcam { width: 100%; border-radius: 10px; margin-top: 8px; background: #000; min-height: 120px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .full { grid-column: 1 / -1; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  @media (max-width: 1000px) { main, .row2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo" aria-hidden="true"></div>
+    <div><h1>CrowdSafe AI</h1><p>Crowd density monitoring and stampede early warning</p></div>
+  </div>
+  <div class="pills">
+    <span class="pill"><span class="dot" id="livedot"></span><b id="status">connecting</b></span>
+    <span class="pill">Time <b id="clock">0.0 s</b></span>
+    <span class="pill">Total in view <b id="total">0</b></span>
+    <span class="pill" id="pill-density">Density model <b id="m-density">...</b></span>
+    <span class="pill">Forecast <b id="m-fc">...</b></span>
+    <span class="pill">Device <b id="m-dev">...</b></span>
+    <button id="testsms" title="Send a test alert through the configured SMS provider">Send test alert</button>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Live camera</h2>
+    <div class="tabs">
+      <button class="tab on" data-kind="density">Density heatmap</button>
+      <button class="tab" data-kind="raw">Camera</button>
+      <button class="tab" data-kind="gradcam">Grad-CAM</button>
+    </div>
+    <img id="video" class="video" alt="Live video with crowd zones" src="/stream/density.mjpg">
+  </section>
+
+  <section class="card">
+    <h2>Zones</h2>
+    <div class="zones" id="zones"><div class="empty">Waiting for the first frame...</div></div>
+  </section>
+
+  <div class="row2">
+    <section class="card">
+      <h2>Density trend and forecast (persons / m&sup2;)</h2>
+      <canvas id="chart" height="120"></canvas>
+      <div class="muted" id="chartnote" style="margin-top:6px"></div>
+    </section>
+    <section class="card">
+      <h2>AI crowd level (SE-DenseNet + attention BiGRU)</h2>
+      <div class="probs" id="probs"><div class="empty">Classifier not trained yet. Levels come from density thresholds.</div></div>
+      <h2 style="margin-top:16px">Why? Grad-CAM explanation</h2>
+      <div class="muted" id="gcinfo">Regions that push the predicted count up are shown in red.</div>
+      <img id="gradcam" alt="Grad-CAM heatmap of the latest analysed frame">
+    </section>
+  </div>
+
+  <section class="card full">
+    <h2>Alerts</h2>
+    <table>
+      <thead><tr><th>Time</th><th>Zone</th><th>Level</th><th>Type</th><th>Message</th><th>SMS</th></tr></thead>
+      <tbody id="alerts"><tr><td colspan="6" class="empty">No alerts yet.</td></tr></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const LEVELS = ["low", "moderate", "high", "critical"];
+const COLORS = { low: "#4caf50", moderate: "#ffc107", high: "#f57c00", critical: "#dc2828" };
+const ZONE_COLORS = ["#4fb3cc", "#f5a623", "#b388ff", "#7bd389", "#ff8a80", "#ffd54f"];
+const $ = (id) => document.getElementById(id);
+let chart = null, lastGradcam = null;
+
+document.querySelectorAll(".tab").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.remove("on"));
+  b.classList.add("on");
+  $("video").src = `/stream/${b.dataset.kind}.mjpg`;
+});
+$("testsms").onclick = async () => {
+  const r = await fetch("/api/alerts/test", { method: "POST" }).then((r) => r.json());
+  $("testsms").textContent = `Sent via ${r.provider}`;
+  setTimeout(() => ($("testsms").textContent = "Send test alert"), 2500);
+};
+
+function fmtTime(sec) {
+  if (sec >= 3600) return `${(sec / 3600).toFixed(1)} h`;
+  if (sec >= 120) return `${(sec / 60).toFixed(1)} min`;
+  return `${sec.toFixed(0)} s`;
+}
+
+function renderZones(s) {
+  const el = $("zones");
+  el.innerHTML = "";
+  const crit = s.thresholds ? s.thresholds.critical : 5;
+  s.zones.forEach((z) => {
+    const peakIdx = z.forecast.indexOf(Math.max(...z.forecast));
+    const eta = (peakIdx + 1) * s.step_seconds;
+    const div = document.createElement("div");
+    div.className = "zone" + (z.alert_active ? " alert" : "");
+    div.innerHTML = `
+      <div class="top"><span class="name">${z.name}</span>
+        <span class="badge" style="background:${COLORS[z.level]}">${z.level}</span></div>
+      <div class="stats">
+        <div class="stat"><div class="v">${Math.round(z.count)}</div><div class="l">people</div></div>
+        <div class="stat"><div class="v">${z.density.toFixed(2)}</div><div class="l">persons / m&sup2;</div></div>
+        <div class="stat"><div class="v" style="color:${COLORS[z.forecast_level]}">${z.forecast_peak.toFixed(2)}</div><div class="l">forecast peak</div></div>
+      </div>
+      <div class="bar"><div style="width:${Math.min(100, (z.density / crit) * 100)}%;background:${COLORS[z.level]}"></div></div>
+      <div class="fc">Next ${fmtTime(s.horizon_steps * s.step_seconds)}: <b style="color:${COLORS[z.forecast_level]}">${z.forecast_level.toUpperCase()}</b>
+        peak in ~${fmtTime(eta)} &middot; ${z.forecast_method === "lstm" ? "LSTM" : "linear trend"} forecast</div>`;
+    el.appendChild(div);
+  });
+}
+
+function renderChart(s) {
+  const n = Math.max(...s.zones.map((z) => z.history.length + 1), 1);
+  const H = s.horizon_steps;
+  const labels = [];
+  for (let i = -n + 1; i <= H; i++) labels.push(i === 0 ? "now" : (i > 0 ? "+" : "-") + fmtTime(Math.abs(i) * s.step_seconds).replace(" ", ""));
+  const datasets = [];
+  s.zones.forEach((z, k) => {
+    const hist = z.history.concat([z.density]);
+    const pad = Array(n - hist.length).fill(null);
+    const c = ZONE_COLORS[k % ZONE_COLORS.length];
+    datasets.push({ label: z.name, data: pad.concat(hist, Array(H).fill(null)), borderColor: c, backgroundColor: c, tension: .3, pointRadius: 0, borderWidth: 2 });
+    datasets.push({ label: z.name + " forecast", data: Array(n - 1).fill(null).concat([z.density], z.forecast), borderColor: c, borderDash: [6, 5], pointRadius: 0, borderWidth: 2, tension: .3 });
+  });
+  ["moderate", "high", "critical"].forEach((lv) => datasets.push({
+    label: lv + " threshold", data: Array(labels.length).fill(s.thresholds[lv]), borderColor: COLORS[lv] + "99",
+    borderWidth: 1, pointRadius: 0, borderDash: [2, 3] }));
+  if (!chart) {
+    chart = new Chart($("chart"), {
+      type: "line", data: { labels, datasets },
+      options: { animation: false, responsive: true, interaction: { mode: "index", intersect: false },
+        scales: { x: { ticks: { color: "#8fb0bb", maxTicksLimit: 10 }, grid: { color: "#1c3540" } },
+                  y: { beginAtZero: true, ticks: { color: "#8fb0bb" }, grid: { color: "#1c3540" } } },
+        plugins: { legend: { labels: { color: "#cfe3e9", boxWidth: 12, filter: (i) => !i.text.includes("threshold") } } } }
+    });
+  } else {
+    chart.data.labels = labels;
+    chart.data.datasets = datasets;
+    chart.update("none");
+  }
+  $("chartnote").textContent = `Solid: measured. Dashed: forecast. One step = ${fmtTime(s.step_seconds)}. Dotted lines: moderate, high and critical thresholds.`;
+}
+
+function renderClassifier(c) {
+  if (!c) return;
+  $("probs").innerHTML = LEVELS.map((l) => `
+    <div class="p"><span style="text-transform:capitalize">${l}</span>
+      <div class="track"><div class="fill" style="width:${(c.probs[l] * 100).toFixed(0)}%;background:${COLORS[l]}"></div></div>
+      <span>${(c.probs[l] * 100).toFixed(0)}%</span></div>`).join("") +
+    `<div class="muted">Frame attention weights: ${c.attention.map((a) => a.toFixed(2)).join(" / ")}</div>`;
+}
+
+function renderAlerts(evs) {
+  if (!evs.length) return;
+  $("alerts").innerHTML = evs.map((e) => `
+    <tr><td>${typeof e.time === "number" && e.time < 1e9 ? e.time.toFixed(1) + " s" : new Date(e.time * 1000).toLocaleTimeString()}</td>
+      <td>${e.zone}</td>
+      <td><span class="badge" style="background:${e.type === "cleared" ? COLORS.low : COLORS[e.level]}">${e.type === "cleared" ? "cleared" : e.level}</span></td>
+      <td>${e.kind}</td><td>${e.message}</td><td>${e.sms || "-"}</td></tr>`).join("");
+}
+
+function render(s) {
+  $("status").textContent = s.status;
+  $("clock").textContent = `${(s.t || 0).toFixed(1)} s`;
+  $("total").textContent = Math.round(s.total_count || 0);
+  if (s.models) {
+    $("m-density").textContent = s.models.density_trained ? (s.models.density_data || "trained") : "UNTRAINED";
+    $("pill-density").classList.toggle("warn", !s.models.density_trained);
+    $("m-fc").textContent = s.models.forecaster ? "LSTM" : "linear";
+    $("m-dev").textContent = s.models.device;
+  }
+  if (!s.zones || !s.zones.length) return;
+  renderZones(s);
+  renderChart(s);
+  renderClassifier(s.classifier);
+  renderAlerts(s.events || []);
+  if (s.gradcam_info && s.gradcam_info.t !== lastGradcam) {
+    lastGradcam = s.gradcam_info.t;
+    $("gradcam").src = `/frame/gradcam.jpg?t=${lastGradcam}`;
+    $("gcinfo").textContent = `Frame at ${lastGradcam} s` + (s.gradcam_info.zone ? `, explaining the alert in ${s.gradcam_info.zone}` : ", whole view") + ". Red = regions driving the count.";
+  }
+}
+
+function connect() {
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.onmessage = (m) => render(JSON.parse(m.data));
+  ws.onclose = () => { $("status").textContent = "reconnecting"; setTimeout(connect, 1500); };
+}
+connect();
+</script>
+</body>
+</html>
